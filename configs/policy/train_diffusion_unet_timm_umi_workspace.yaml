@@ -1,0 +1,167 @@
+defaults:
+  - _self_
+  - task: umi
+
+name: train_diffusion_unet_timm
+_target_: diffusion_policy.workspace.train_diffusion_unet_image_workspace.TrainDiffusionUnetImageWorkspace
+
+task_name: ${task.name}
+shape_meta: ${task.shape_meta}
+exp_name: default
+
+n_action_steps: 8
+
+policy:
+  _target_: f2f_ap.models.diffusion_unet_timm_policy.DiffusionUnetTimmPolicy
+  shape_meta: ${shape_meta}
+  noise_scheduler:
+    _target_: diffusers.DDIMScheduler
+    num_train_timesteps: 50
+    beta_start: 0.0001
+    beta_end: 0.02
+    beta_schedule: squaredcos_cap_v2
+    clip_sample: true
+    set_alpha_to_one: true
+    steps_offset: 0
+    prediction_type: epsilon
+  obs_encoder:
+    _target_: diffusion_policy.model.vision.timm_obs_encoder.TimmObsEncoder
+    shape_meta: ${shape_meta}
+    model_name: vit_base_patch16_clip_224.openai
+    pretrained: true
+    frozen: false
+    global_pool: ''
+    feature_aggregation: attention_pool_2d
+    position_encording: sinusoidal
+    downsample_ratio: 32
+    transforms:
+      - type: RandomCrop
+        ratio: 0.95
+      - _target_: torchvision.transforms.ColorJitter
+        brightness: 0.3
+        contrast: 0.4
+        saturation: 0.5
+        hue: 0.08
+    use_group_norm: true
+    share_rgb_model: false
+    imagenet_norm: true
+  flow_predictor:
+    _target_: f2f_ap.models.dynamic_predictor.FlowTransformer
+    transformer_cfg:
+      dim: 384
+      dim_head: null
+      heads: 8
+      depth: 8
+      attn_dropout: 0.2
+      ff_dropout: 0.2
+    flow_cfg:
+      num_flow_points: 4
+      radius: 2
+      stride: 4
+    vid_cfg:
+      img_size: 224
+      frame_stack: 6
+      patch_size: 16
+    loss_cfg:
+      alpha: 2
+      beta: 2
+      lbd_hm: 1.0
+      lbd_off: 1.0
+      lbd_flow: 1.0
+    mask_path: data/finger_mask/mirror_gripper_mask.pt
+    load_path: outputs/flow_predictor/model_best.ckpt
+  frozen_flow_predictor: true
+  num_inference_steps: 16
+  obs_as_global_cond: true
+  diffusion_step_embed_dim: 128
+  down_dims: [256, 512, 1024]
+  kernel_size: 5
+  n_groups: 8
+  cond_predict_scale: true
+  input_pertub: 0.1
+  train_diffusion_n_samples: 1
+  obs_horizon: 2
+  predictor_input_len: 6
+  contrastive_loss_weight: 0.1
+  projection_dim: 512
+  ignore_time_diff_threshold: 10
+  policy_type: asyc
+
+ema:
+  _target_: diffusion_policy.model.diffusion.ema_model.EMAModel
+  update_after_step: 0
+  inv_gamma: 1.0
+  power: 0.75
+  min_value: 0.0
+  max_value: 0.9999
+
+dataloader:
+  batch_size: 32
+  num_workers: 8
+  shuffle: true
+  pin_memory: true
+  persistent_workers: true
+
+val_dataloader:
+  batch_size: 32
+  num_workers: 8
+  shuffle: false
+  pin_memory: true
+  persistent_workers: true
+
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 3.0e-4
+  betas: [0.95, 0.999]
+  eps: 1.0e-8
+  weight_decay: 1.0e-6
+
+training:
+  device: cuda:0
+  seed: 42
+  debug: false
+  resume: false
+  lr_scheduler: cosine
+  lr_warmup_steps: 2000
+  num_epochs: 200
+  gradient_accumulate_every: 1
+  use_ema: true
+  freeze_encoder: false
+  rollout_every: 10
+  checkpoint_every: 10
+  val_every: 1
+  sample_every: 5
+  max_train_steps: null
+  max_val_steps: null
+  tqdm_interval_sec: 1.0
+
+logging:
+  project: f2f-ap
+  resume: false
+  mode: online
+  name: ${now:%Y.%m.%d-%H.%M.%S}_${name}_${task_name}
+  tags: ['${name}', '${task_name}', '${exp_name}']
+  id: null
+  group: null
+
+checkpoint:
+  topk:
+    monitor_key: train_loss
+    mode: min
+    k: 20
+    format_str: epoch={epoch:04d}-train_loss={train_loss:.3f}.ckpt
+  save_last_ckpt: true
+  save_last_snapshot: false
+
+multi_run:
+  run_dir: outputs/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}
+  wandb_name_base: ${now:%Y.%m.%d-%H.%M.%S}_${name}_${task_name}
+
+hydra:
+  job:
+    override_dirname: ${name}
+  run:
+    dir: outputs/policy/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}
+  sweep:
+    dir: outputs/policy/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}
+    subdir: ${hydra.job.num}

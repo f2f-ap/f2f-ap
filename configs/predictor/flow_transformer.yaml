@@ -1,0 +1,93 @@
+defaults:
+  - _self_
+
+experiment: ???
+
+hydra:
+  run:
+    dir: outputs/flow_predictor/${now:%m%d}_${experiment}_${now:%H%M}
+  sweep:
+    dir: outputs/flow_predictor/${now:%m%d}_${experiment}_${now:%H%M}
+    subdir: ${hydra.job.num}
+
+wandb:
+  project: f2f-ap
+  name: ${now:%m%d}_${experiment}_${now:%H%M}_${hydra:job.num}
+  group: ${experiment}
+
+train_gpus: [0]
+lr: 1e-4
+batch_size: 32
+mix_precision: true
+num_workers: 8
+val_freq: 20
+save_freq: 20
+clip_grad: 10.0
+epochs: 301
+seed: 0
+dry: false
+
+model_name: FlowTransformer
+p_img: 0.5
+lbd_point: 1.0
+lbd_img: 10.0
+
+dim: 384
+dim_head: null
+heads: 8
+depth: 8
+
+img_size: 224
+frame_stack: 6
+patch_size: 16
+aug_prob: 0.9
+
+train_dataset: ???
+val_dataset: ???
+
+optimizer_cfg:
+  type: optim.Adam
+  params:
+    lr: ${lr}
+    weight_decay: 0
+
+scheduler_cfg:
+  type: CosineAnnealingLRWithWarmup
+  params:
+    warmup_lr: 1e-5
+    warmup_epoch: 5
+    T_max: ${epochs}
+
+model_cfg:
+  transformer_cfg:
+    dim: ${dim}
+    dim_head: ${dim_head}
+    heads: ${heads}
+    depth: ${depth}
+    attn_dropout: 0.2
+    ff_dropout: 0.2
+  flow_cfg:
+    num_flow_points: 4
+    radius: 2
+    stride: 4
+    sigma: ${dataset_cfg.sigma}
+  vid_cfg:
+    img_size: ${img_size}
+    frame_stack: ${frame_stack}
+    patch_size: ${patch_size}
+  loss_cfg:
+    alpha: 2
+    beta: 2
+    lbd_hm: 1.0
+    lbd_off: 1.0
+    lbd_flow: 1.0
+  load_path: null
+
+dataset_cfg:
+  img_size: ${img_size}
+  seq_len: 6
+  horizon: 4
+  downsample_steps: 6
+  finger_path: data/finger_mask/_inpainted
+  hm_size: 56
+  sigma: 2.0

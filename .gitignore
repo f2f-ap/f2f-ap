@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.vscode/
+.idea/
+.DS_Store
+wandb/
+outputs/policy/
+outputs/predictor_eval/
+outputs/real_world/
+outputs/**/*.log

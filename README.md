@@ -4,7 +4,7 @@ F2F-AP predicts future object motion from visual flow and conditions an asynchro
 
 <p align="center">
   <a href="https://f2f-ap.github.io/">
-    <img src="https://img.shields.io/badge/Project%20Page-F2F--AP-blue?style=for-the-badge" alt="Project Page/Demo Video">
+    <img src="https://img.shields.io/badge/Project%20Page-F2F--AP/Demo%20Video-blue?style=for-the-badge" alt="Project Page/Demo Video">
   </a>
 </p>
 
